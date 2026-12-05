@@ -140,6 +140,7 @@ function Flaconium:CreateWindow(options)
         root.Position = UDim2.fromScale(0.5, 0.5)
     end
     fitToScreen()
+    root.Visible = false -- open the menu by tapping the persistent watermark
     if camera then
         camera:GetPropertyChangedSignal("ViewportSize"):Connect(fitToScreen)
     end
