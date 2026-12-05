@@ -93,8 +93,26 @@ function Flaconium:CreateWindow(options)
     local gui = make("ScreenGui", {
         Name = "FlaconiumUI",
         ResetOnSpawn = false,
+        IgnoreGuiInset = true,
+        DisplayOrder = 9999,
         ZIndexBehavior = Enum.ZIndexBehavior.Sibling,
     }, playerGui)
+
+    -- Persistent watermark: tap it to show/hide the interface (including on touch devices).
+    local watermark = make("TextButton", {
+        Name = "FlaconiumWatermark",
+        Position = UDim2.fromOffset(12, 12),
+        Size = UDim2.fromOffset(132, 32),
+        BackgroundColor3 = COLORS.Panel,
+        Text = "✦ FLACONIUM",
+        TextColor3 = COLORS.Text,
+        TextSize = 11,
+        Font = Enum.Font.GothamBold,
+        AutoButtonColor = false,
+        ZIndex = 10000,
+    }, gui)
+    corner(watermark, 8)
+    stroke(watermark, COLORS.Accent)
 
     local root = make("Frame", {
         Name = "Window",
@@ -107,9 +125,24 @@ function Flaconium:CreateWindow(options)
     corner(root, 12)
     stroke(root, COLORS.Border)
     make("UISizeConstraint", {
-        MinSize = Vector2.new(440, 300),
+        MinSize = Vector2.new(300, 260),
         MaxSize = Vector2.new(900, 650),
     }, root)
+
+    -- Fit the window to small phone screens while retaining desktop sizing.
+    local camera = workspace.CurrentCamera
+    local function fitToScreen()
+        if not camera then return end
+        local viewport = camera.ViewportSize
+        local width = math.max(300, math.min(options.Width or 620, viewport.X - 20))
+        local height = math.max(260, math.min(options.Height or 410, viewport.Y - 40))
+        root.Size = UDim2.fromOffset(width, height)
+        root.Position = UDim2.fromScale(0.5, 0.5)
+    end
+    fitToScreen()
+    if camera then
+        camera:GetPropertyChangedSignal("ViewportSize"):Connect(fitToScreen)
+    end
 
     local topbar = make("Frame", {
         Name = "Topbar",
@@ -145,9 +178,15 @@ function Flaconium:CreateWindow(options)
     }, topbar)
     corner(close, 7)
     close.MouseButton1Click:Connect(function()
-        tween(root, 0.16, {BackgroundTransparency = 1, Size = UDim2.fromOffset(580, 370)})
-        task.wait(0.17)
-        gui:Destroy()
+        root.Visible = false
+    end)
+
+    watermark.MouseButton1Click:Connect(function()
+        root.Visible = not root.Visible
+        if root.Visible then
+            root.BackgroundTransparency = 0
+            tween(root, 0.14, {Size = UDim2.fromOffset(options.Width or 620, options.Height or 410)})
+        end
     end)
     close.MouseEnter:Connect(function() tween(close, 0.12, {TextColor3 = COLORS.White, BackgroundColor3 = Color3.fromRGB(150, 65, 75)}) end)
     close.MouseLeave:Connect(function() tween(close, 0.12, {TextColor3 = COLORS.Muted, BackgroundColor3 = COLORS.PanelAlt}) end)
