@@ -319,6 +319,11 @@ local function refreshHighlights()
     end
 end
 
+-- NPC label callbacks are forward-declared so earlier UI callbacks resolve the local functions.
+local npcLabelsEnabled = false
+local clearNpcLabels
+local refreshNpcLabels
+
 -- Combat tab: settings are for local practice/training UI only.
 local combat = makePage("Combat", "◎")
 local aimGroup = group(combat, "TRAINING", "Practice-only display options. No player targeting or automated attacks.")
@@ -482,15 +487,14 @@ for _, mode in ipairs(antiModes) do
 end
 
 local extraVisuals = group(visuals, "NPC LABELS", "Name tags are attached only to eligible NPC dummy models.")
-local npcLabelsEnabled = false
 local npcLabels = {}
-local function clearNpcLabels()
+clearNpcLabels = function()
     for model, tag in pairs(npcLabels) do
         if tag then tag:Destroy() end
         npcLabels[model] = nil
     end
 end
-local function refreshNpcLabels()
+refreshNpcLabels = function()
     clearNpcLabels()
     for model, h in pairs(highlights) do
         if model and model.Parent and not isPlayerCharacter(model) then
