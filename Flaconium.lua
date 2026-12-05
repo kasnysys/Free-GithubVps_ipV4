@@ -1,5 +1,5 @@
 --[[
-    FLACONIUM | Neverlose-inspired mobile UI
+    FLACONIUM V2 | Refreshed Neverlose-inspired mobile UI
     Standalone client-side interface.
     Visual highlighting is restricted to NPCs/training dummies, never player characters.
     No anti-cheat bypass, ban evasion, or player-targeting cheat features.
@@ -81,14 +81,19 @@ local function button(parent, text, size)
     round(b, 6)
     return b
 end
+local function addButton(parent, text, size)
+    return button(parent, text, size)
+end
 local function tween(obj, props, duration)
     TweenService:Create(obj, TweenInfo.new(duration or 0.14, Enum.EasingStyle.Quad, Enum.EasingDirection.Out), props):Play()
 end
+local status
 local function notify(message)
+    if not status then return end
     status.Text = message
     status.TextColor3 = theme.green
     task.delay(2.2, function()
-        if status and status.Parent then status.Text = "FLACONIUM  •  CLIENT UI" status.TextColor3 = theme.muted end
+        if status and status.Parent then status.Text = "FLACONIUM V2  •  READY" status.TextColor3 = theme.muted end
     end)
 end
 
@@ -124,13 +129,13 @@ end
 local top = new("Frame", {Size = UDim2.new(1, 0, 0, 52), BackgroundColor3 = theme.panel, BorderSizePixel = 0}, window)
 round(top, 10)
 new("Frame", {Position = UDim2.new(0,0,1,-10), Size = UDim2.new(1,0,0,10), BackgroundColor3 = theme.panel, BorderSizePixel = 0}, top)
-local brand = label(top, "FLACONIUM", 15, theme.text, true)
+local brand = label(top, "FLACONIUM  /  V2", 15, theme.text, true)
 brand.Position = UDim2.fromOffset(15, 5)
 brand.Size = UDim2.new(0, 150, 0, 22)
-local sub = label(top, "NEVERLOSE-INSPIRED  /  MOBILE", 8, theme.muted, true)
+local sub = label(top, "REBUILT INTERFACE  •  MOBILE + PC", 8, theme.muted, true)
 sub.Position = UDim2.fromOffset(16, 27)
 sub.Size = UDim2.new(0, 220, 0, 15)
-local status = label(top, "FLACONIUM  •  CLIENT UI", 9, theme.muted, true)
+status = label(top, "FLACONIUM V2  •  READY", 9, theme.muted, true)
 status.AnchorPoint = Vector2.new(1, 0)
 status.Position = UDim2.new(1, -52, 0, 16)
 status.Size = UDim2.new(0, 180, 0, 18)
@@ -259,10 +264,21 @@ local function addSlider(parent, name, min, max, initial, callback, key)
     local function fromX(x)
         set(min + math.clamp((x-bar.AbsolutePosition.X)/math.max(bar.AbsoluteSize.X, 1), 0, 1)*(max-min))
     end
-    bar.Activated:Connect(function() end)
+    local sliding = false
     bar.InputBegan:Connect(function(input)
         if input.UserInputType == Enum.UserInputType.Touch or input.UserInputType == Enum.UserInputType.MouseButton1 then
+            sliding = true
             fromX(input.Position.X)
+        end
+    end)
+    UIS.InputChanged:Connect(function(input)
+        if sliding and (input.UserInputType == Enum.UserInputType.Touch or input.UserInputType == Enum.UserInputType.MouseMovement) then
+            fromX(input.Position.X)
+        end
+    end)
+    UIS.InputEnded:Connect(function(input)
+        if input.UserInputType == Enum.UserInputType.Touch or input.UserInputType == Enum.UserInputType.MouseButton1 then
+            sliding = false
         end
     end)
     controls[key or name] = {Set = set, Get = function() return value end}
@@ -316,7 +332,13 @@ end, "practice_fov")
 local visuals = makePage("Visuals", "◈")
 local espGroup = group(visuals, "NPC VISUALS", "Highlights NPC models with a Humanoid. Player characters are excluded.")
 addToggle(espGroup, "NPC highlight", false, function(on)
-    if on then refreshHighlights() else clearHighlights() end
+    if on then
+        refreshHighlights()
+        if npcLabelsEnabled then refreshNpcLabels() end
+    else
+        clearHighlights()
+        clearNpcLabels()
+    end
 end, "npc_highlight")
 addButton(espGroup, "Refresh NPC highlights", UDim2.new(1, 0, 0, 30)).Activated:Connect(function()
     if controls.npc_highlight and controls.npc_highlight:Get() then refreshHighlights() end
@@ -528,11 +550,16 @@ local function isEligibleNpc(model)
         and not isPlayerCharacter(model)
 end
 local targetConnection
-targetConnection = RunService.RenderStepped:Connect(function()
+local scanElapsed = 0
+local cachedTargetName = nil
+targetConnection = RunService.RenderStepped:Connect(function(dt)
     local camera = Workspace.CurrentCamera
     if not camera then return end
     fovRing.Position = UDim2.fromOffset(camera.ViewportSize.X / 2, camera.ViewportSize.Y / 2)
     if not targetFinderEnabled then return end
+    scanElapsed = scanElapsed + dt
+    if scanElapsed < 0.15 then return end
+    scanElapsed = 0
     local bestName, bestDistance = nil, targetRadius
     local center = Vector2.new(camera.ViewportSize.X / 2, camera.ViewportSize.Y / 2)
     for _, model in ipairs(Workspace:GetDescendants()) do
@@ -551,8 +578,9 @@ targetConnection = RunService.RenderStepped:Connect(function()
             end
         end
     end
+    cachedTargetName = bestName
     targetStatus.Text = bestName and ("Practice target: " .. bestName) or "Target: none"
 end)
 
 
-print("[Flaconium] Loaded.")
+print("[Flaconium V2] Loaded successfully.")
