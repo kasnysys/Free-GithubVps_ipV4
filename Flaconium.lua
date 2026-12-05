@@ -410,4 +410,149 @@ UIS.InputChanged:Connect(function(input)
     end
 end)
 
+
+-- Additional feature pages: safe training tools and local-only presentation controls.
+local rage = makePage("Ragebot", "✧")
+local trainerGroup = group(rage, "TARGET PRACTICE", "Training-only target finder for NPC dummies. It does not aim, fire, or target players.")
+local targetStatus = label(trainerGroup, "Target: none", 10, theme.muted, true)
+targetStatus.Size = UDim2.new(1, 0, 0, 24)
+local targetRadius = 140
+local targetFinderEnabled = false
+local targetFovEnabled = false
+local fovRing = new("Frame", {
+    Name = "PracticeFOV",
+    AnchorPoint = Vector2.new(0.5, 0.5),
+    Position = UDim2.fromScale(0.5, 0.5),
+    Size = UDim2.fromOffset(targetRadius * 2, targetRadius * 2),
+    BackgroundTransparency = 1,
+    Visible = false,
+    ZIndex = 40,
+}, gui)
+round(fovRing, 500)
+local ringStroke = new("UIStroke", {Color = theme.accent, Thickness = 1.5, Transparency = 0.15}, fovRing)
+addToggle(trainerGroup, "Practice FOV ring", false, function(on)
+    targetFovEnabled = on
+    fovRing.Visible = on
+end, "practice_fov_ring")
+addSlider(trainerGroup, "Practice radius", 60, 300, 140, function(v)
+    targetRadius = v
+    fovRing.Size = UDim2.fromOffset(v * 2, v * 2)
+end, "practice_radius")
+addToggle(trainerGroup, "NPC target finder", false, function(on)
+    targetFinderEnabled = on
+    if not on then targetStatus.Text = "Target: none" end
+end, "npc_target_finder")
+local targetHint = label(trainerGroup, "Nearest eligible NPC inside the practice radius is displayed here.", 9, theme.muted, false)
+targetHint.TextWrapped = true
+targetHint.AutomaticSize = Enum.AutomaticSize.Y
+
+local anti = makePage("Anti-Aim", "⟳")
+local antiGroup = group(anti, "LOCAL VISUAL PRESETS", "These are UI-only demonstrations; they do not manipulate character hitboxes or other players.")
+local antiMode = label(antiGroup, "Preview mode: Off", 10, theme.muted, true)
+antiMode.Size = UDim2.new(1, 0, 0, 22)
+local antiModes = {"Off", "Spin", "Jitter", "Left", "Right", "Backward"}
+for _, mode in ipairs(antiModes) do
+    local b = button(antiGroup, mode, UDim2.new(1, 0, 0, 29))
+    b.Activated:Connect(function()
+        antiMode.Text = "Preview mode: " .. mode
+        notify("Local pose preview: " .. mode)
+    end)
+end
+
+local extraVisuals = group(visuals, "NPC LABELS", "Name tags are attached only to eligible NPC dummy models.")
+local npcLabelsEnabled = false
+local npcLabels = {}
+local function clearNpcLabels()
+    for model, tag in pairs(npcLabels) do
+        if tag then tag:Destroy() end
+        npcLabels[model] = nil
+    end
+end
+local function refreshNpcLabels()
+    clearNpcLabels()
+    for model, h in pairs(highlights) do
+        if model and model.Parent and not isPlayerCharacter(model) then
+            local head = model:FindFirstChild("Head") or model:FindFirstChild("HumanoidRootPart")
+            if head then
+                local tag = new("BillboardGui", {
+                    Name = "FlaconiumNPCLabel", Adornee = head, AlwaysOnTop = true,
+                    Size = UDim2.fromOffset(150, 28), StudsOffset = Vector3.new(0, 2.4, 0),
+                }, gui)
+                local text = new("TextLabel", {
+                    Size = UDim2.fromScale(1, 1), BackgroundTransparency = 1,
+                    Text = model.Name, TextColor3 = theme.text,
+                    TextStrokeTransparency = 0.25, TextSize = 11,
+                    Font = Enum.Font.GothamBold,
+                }, tag)
+                npcLabels[model] = tag
+            end
+        end
+    end
+end
+addToggle(extraVisuals, "NPC name tags", false, function(on)
+    npcLabelsEnabled = on
+    if on then
+        if controls.npc_highlight and controls.npc_highlight:Get() then refreshNpcLabels()
+        else notify("Enable NPC highlight first") end
+    else
+        clearNpcLabels()
+    end
+end, "npc_name_tags")
+addButton(extraVisuals, "Refresh NPC labels", UDim2.new(1, 0, 0, 30)).Activated:Connect(function()
+    if npcLabelsEnabled then refreshNpcLabels() end
+end)
+
+local moveGroup = group(misc, "PLAYER CAMERA")
+local thirdPersonEnabled = false
+addToggle(moveGroup, "Third-person camera", false, function(on)
+    thirdPersonEnabled = on
+    if on then
+        player.CameraMode = Enum.CameraMode.Classic
+        player.CameraMinZoomDistance = 6
+        player.CameraMaxZoomDistance = 18
+    else
+        player.CameraMinZoomDistance = 0.5
+        player.CameraMaxZoomDistance = 128
+    end
+end, "third_person")
+addButton(moveGroup, "Reset camera zoom", UDim2.new(1, 0, 0, 30)).Activated:Connect(function()
+    player.CameraMode = Enum.CameraMode.Classic
+    player.CameraMinZoomDistance = 0.5
+    player.CameraMaxZoomDistance = 128
+    if controls.third_person then controls.third_person.Set(false) end
+end)
+
+-- Keep practice ring centered after viewport changes and find only non-player humanoid models.
+local function isEligibleNpc(model)
+    return model:IsA("Model") and model:FindFirstChildOfClass("Humanoid") ~= nil
+        and not isPlayerCharacter(model)
+end
+local targetConnection
+targetConnection = RunService.RenderStepped:Connect(function()
+    local camera = Workspace.CurrentCamera
+    if not camera then return end
+    fovRing.Position = UDim2.fromOffset(camera.ViewportSize.X / 2, camera.ViewportSize.Y / 2)
+    if not targetFinderEnabled then return end
+    local bestName, bestDistance = nil, targetRadius
+    local center = Vector2.new(camera.ViewportSize.X / 2, camera.ViewportSize.Y / 2)
+    for _, model in ipairs(Workspace:GetDescendants()) do
+        if isEligibleNpc(model) then
+            local rootPart = model:FindFirstChild("HumanoidRootPart") or model:FindFirstChild("Head")
+            local humanoid = model:FindFirstChildOfClass("Humanoid")
+            if rootPart and humanoid and humanoid.Health > 0 then
+                local point, visible = camera:WorldToViewportPoint(rootPart.Position)
+                if visible then
+                    local distance = (Vector2.new(point.X, point.Y) - center).Magnitude
+                    if distance < bestDistance then
+                        bestDistance = distance
+                        bestName = model.Name
+                    end
+                end
+            end
+        end
+    end
+    targetStatus.Text = bestName and ("Practice target: " .. bestName) or "Target: none"
+end)
+
+
 print("[Flaconium] Loaded.")
